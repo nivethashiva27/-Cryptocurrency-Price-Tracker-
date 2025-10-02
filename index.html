@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Crypto Price Tracker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f4f8;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 {
+      text-align: center;
+      color: #2c3e50;
+    }
+    #controls {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    select, button {
+      padding: 10px;
+      margin: 5px;
+      font-size: 16px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    th, td {
+      padding: 10px;
+      border: 1px solid #ccc;
+      text-align: center;
+    }
+    th {
+      background: #34495e;
+      color: white;
+    }
+    .error {
+      color: red;
+      text-align: center;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Cryptocurrency Price Tracker</h1>
+  <div id="controls">
+    <select id="coinSelector" multiple>
+      <option value="bitcoin">Bitcoin</option>
+      <option value="ethereum">Ethereum</option>
+      <option value="dogecoin">Dogecoin</option>
+      <option value="litecoin">Litecoin</option>
+      <option value="ripple">Ripple</option>
+    </select>
+    <button onclick="saveSelection()">Track Selected</button>
+    <button onclick="refreshPrices()">Refresh Prices</button>
+  </div>
+  <div class="error" id="errorMsg"></div>
+  <table id="priceTable">
+    <thead>
+      <tr>
+        <th>Coin</th>
+        <th>Price (USD)</th>
+        <th>Change (24h)</th>
+        <th>Last Updated</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const tableBody = document.querySelector('#priceTable tbody');
+    const errorMsg = document.getElementById('errorMsg');
+    let trackedCoins = JSON.parse(localStorage.getItem('trackedCoins')) || ['bitcoin', 'ethereum'];
+    let page = 1;
+
+    function saveSelection() {
+      const selected = Array.from(document.getElementById('coinSelector').selectedOptions).map(opt => opt.value);
+      trackedCoins = selected;
+      localStorage.setItem('trackedCoins', JSON.stringify(trackedCoins));
+      refreshPrices();
+    }
+
+    function fetchPricesPromise() {
+      const ids = trackedCoins.join(',');
+      return fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${ids}`)
+        .then(res => {
+          if (!res.ok) throw new Error('Network error');
+          return res.json();
+        })
+        .then(data => updateTable(data))
+        .catch(err => errorMsg.textContent = `Error: ${err.message}`);
+    }
+
+    async function refreshPrices() {
+      try {
+        const ids = trackedCoins.join(',');
+        const res = await fetch(`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${ids}`);
+        if (!res.ok) throw new Error('Network error');
+        const data = await res.json();
+        updateTable(data);
+        errorMsg.textContent = '';
+      } catch (err) {
+        errorMsg.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    function updateTable(data) {
+      tableBody.innerHTML = '';
+      data.forEach(coin => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${coin.name}</td>
+          <td>$${coin.current_price.toFixed(2)}</td>
+          <td style="color:${coin.price_change_percentage_24h >= 0 ? 'green' : 'red'}">
+            ${coin.price_change_percentage_24h.toFixed(2)}%
+          </td>
+          <td>${new Date(coin.last_updated).toLocaleTimeString()}</td>
+        `;
+        tableBody.appendChild(row);
+      });
+    }
+
+    // Auto-refresh every 30 seconds using Promises
+    setInterval(fetchPricesPromise, 30000);
+
+    // Infinite scroll: load more coins (simulated)
+    window.addEventListener('scroll', () => {
+      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 50) {
+        page++;
+        // Simulate loading more coins (add Ripple, Litecoin etc.)
+        const moreCoins = ['litecoin', 'ripple', 'cardano', 'polkadot'];
+        trackedCoins = [...new Set([...trackedCoins, moreCoins[page % moreCoins.length]])];
+        localStorage.setItem('trackedCoins', JSON.stringify(trackedCoins));
+        refreshPrices();
+      }
+    });
+
+    // Initial load
+    refreshPrices();
+  </script>
+</body>
+</html>
